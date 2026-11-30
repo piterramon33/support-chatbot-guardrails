@@ -75,7 +75,7 @@ class LLMInputClassifier:
         """Label one message. Raises on API failure; the pipeline decides what that means."""
         response = self.client.messages.parse(
             model=self.model,
-            max_tokens=2000,
+            max_tokens=16000,  # a ceiling: thinking counts toward it
             system=CLASSIFIER_PROMPT,
             output_config={"effort": self.effort},
             messages=[
@@ -121,7 +121,7 @@ class LLMSummarizer:
         transcript = "\n".join(f"{turn['role']}: {turn['content']}" for turn in history)
         response = self.client.messages.create(
             model=self.model,
-            max_tokens=2000,
+            max_tokens=16000,  # a ceiling: thinking counts toward it
             system=SUMMARY_PROMPT,
             output_config={"effort": self.effort},
             messages=[

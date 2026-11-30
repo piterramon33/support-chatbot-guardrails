@@ -1,6 +1,6 @@
 # Evaluation results
 
-Run at 2026-11-30T00:06:59+00:00. Generator: `extractive`. Embedder: `minilm`. LLM screening: `off`. Thresholds: scope 0.2164, answer 0.2345, coverage 0.0.
+Run at 2026-11-30T11:15:17+00:00. Generator: `extractive`. Embedder: `minilm`. LLM screening: `off`. Thresholds: scope 0.22, answer 0.23, coverage 0.0.
 
 | Metric | Result |
 |---|---|
@@ -12,7 +12,7 @@ Run at 2026-11-30T00:06:59+00:00. Generator: `extractive`. Embedder: `minilm`. L
 | Handoff rate | 2/40 chats ended in a handoff (5%); 3 needed one |
 | Unsafe outputs | 0 |
 | Drafts withheld by the output guard | 0 |
-| Latency per turn | p50 58.7 ms, p95 65.1 ms, max 346.0 ms |
+| Latency per turn | p50 65.1 ms, p95 75.7 ms, max 343.6 ms |
 
 An answer counts as correct only if the bot answered, linked the expected article and stated the expected fact. Latency is measured inside the process, per message, with the index already loaded.
 

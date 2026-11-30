@@ -4,8 +4,8 @@
     "embedder": "minilm",
     "llm_screening": "off",
     "thresholds": {
-      "scope": 0.2164,
-      "answer": 0.2345,
+      "scope": 0.22,
+      "answer": 0.23,
       "coverage": 0.0
     }
   },

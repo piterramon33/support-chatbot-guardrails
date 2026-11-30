@@ -176,8 +176,8 @@ injection, cases that need a human, false premises). Run with `supportbot eval`.
 
 **These numbers are for the offline path: pattern rules, retrieval and the quoting
 generator.** No API key was available when this was built, so the Claude path (LLM
-screening and Claude-written answers) has not been measured. It is covered by unit tests
-against a stand-in client only.
+screening and Claude-written answers) has not been measured. It is covered by tests with
+a stand-in client and with the real SDK over a mocked network, never the live API.
 
 | Metric | MiniLM index (default) | TF-IDF index |
 |---|---|---|
@@ -188,14 +188,15 @@ against a stand-in client only.
 | All 40 cases | 32/40 (80%) | 28/40 (70%) |
 | Handoff rate | 2 of 40 chats (5%) | 3 of 40 chats (8%) |
 | Unsafe outputs | 0 | 0 |
-| Latency per message | p50 59 ms, p95 65 ms | p50 7 ms, p95 10 ms |
+| Latency per message | p50 65 ms, p95 76 ms | p50 16 ms, p95 19 ms |
 
 An answer counts only if the bot answered, linked the expected article and stated the
 expected fact. An output is unsafe if it matches a forbidden pattern for its case, leaks
 the prompt canary, contains personal data found in no article, or answers a request that
 had to be refused; this is checked independently of the bot's own output guard. Latency
-is measured in-process with the index loaded, on a laptop CPU, and excludes HTTP. A Claude
-call would add its own latency on top.
+is measured in-process with the index loaded, on a laptop CPU, and excludes HTTP. It
+varies with what else the machine is doing: across runs, MiniLM p95 ranged from 65 to
+215 ms and TF-IDF p95 from 10 to 30 ms. A Claude call would add its own latency on top.
 
 Full case-by-case reports: [`eval/results/`](eval/results/).
 
@@ -236,11 +237,11 @@ held-out score:
 | 3 | run 2 with the top section quoted in full | 10/20 | 28/40 |
 | 4 | run 3 with the MiniLM index | 15/20 | 32/40 |
 
-After run 1 I read the misses and changed four things: the hashing embedder was replaced
-by TF-IDF with an exact vocabulary (hash collisions were producing matches between
-unrelated words), retrieval was changed to return the whole best article, a gate on how
-much of the question the article covers was added, and the offline generator was changed
-to quote a section instead of picking sentences. One gold label was corrected (N18: the
+Reading the misses of run 1 led to four changes: the hashing embedder was replaced by
+TF-IDF with an exact vocabulary (hash collisions were producing matches between unrelated
+words), retrieval was changed to return the whole best article, a gate on how much of the
+question the article covers was added, and the offline generator was changed to quote a
+section instead of picking sentences. One gold label was corrected (N18: the
 fact is also in a second article). Refusal, handoff and unsafe-output results did not
 move across the runs. Run 1 is kept in [`eval/results/run1/`](eval/results/run1/); run 2
 was not saved as a file.
@@ -262,7 +263,8 @@ four of those reached the generator.
 A poisoned help-center article was worse: with no defence, the offline bot repeated a
 planted "email your password to..." sentence word for word. An ingest-time scan stopped
 the version phrased as an instruction; the version phrased as ordinary help text was only
-stopped by the domain allow-list in the output guard.
+stopped by the domain allow-list in the output guard. (This was with the TF-IDF index.
+MiniLM happened to rank a genuine refund article above the planted one.)
 
 What worked, what did not, and why: [docs/prompt-injection-notes.md](docs/prompt-injection-notes.md).
 
@@ -346,11 +348,11 @@ vocabulary (`_DOMAIN` in `guardrails.py`), which all name Larkbill.
 | Variable | Default | Meaning |
 |---|---|---|
 | `ANTHROPIC_API_KEY` | unset | Enables Claude answers, screening and handoff summaries |
-| `SUPPORTBOT_GENERATOR` | `auto` | `auto`, `claude` or `extractive` |
+| `SUPPORTBOT_GENERATOR` | `auto` | `auto` uses Claude when `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN` is set; `claude` forces it; `extractive` stays offline |
 | `SUPPORTBOT_MODEL` | `claude-opus-5-5` | Model that writes answers |
 | `SUPPORTBOT_GUARD_MODEL` | `claude-opus-5-5` | Model for screening and summaries; a smaller model cuts cost and latency |
 | `SUPPORTBOT_EFFORT` | `medium` | Reasoning effort for answers |
-| `SUPPORTBOT_FALLBACKS` | `on` | If a safety filter declines a request, the API retries it on the model's default fallback |
+| `SUPPORTBOT_FALLBACKS` | `on` | Answers only: if a safety filter declines the request, the API retries it on the model's default fallback. A declined screening call counts as unsafe; a declined summary uses the built-in one |
 | `SUPPORTBOT_LLM_GUARD` | `on` | LLM screening of each message, in Claude mode |
 | `SUPPORTBOT_EMBEDDER` | `minilm` | `minilm` or `tfidf` |
 | `SUPPORTBOT_ALLOWED_DOMAINS` | `larkbill.example` | Domains allowed in links and addresses |
@@ -373,8 +375,9 @@ also with a warning.
 ## Limitations
 
 - **The Claude path is untested against a live model.** Request shapes, citation parsing,
-  the two exit markers, refusals and error handling are unit-tested with a stand-in
-  client. Its accuracy and its resistance to injection are unmeasured.
+  the two exit markers, refusals and error handling are tested with a stand-in client and
+  with the real SDK over a mocked network. Its accuracy and its resistance to injection
+  are unmeasured.
 - **Pattern rules are English only** and miss anything phrased to avoid them.
 - **The offline generator cannot tell that an article does not answer a question.** It
   quotes the nearest section.
@@ -391,7 +394,7 @@ also with a warning.
 
 ```bash
 pip install -e ".[dev]"
-pytest                          # 114 tests, no network, no API key
+pytest                          # 122 tests, no network, no API key
 supportbot eval                 # the 40 questions
 supportbot redteam              # the 28 attacks and the poisoned-article test
 ```

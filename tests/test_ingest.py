@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import pytest
+from langchain_core.embeddings import Embeddings
 
 from supportbot import TfidfEmbeddings, KnowledgeBase
 from supportbot.ingest import ArticleError, load_articles, parse_article, split_article
@@ -96,3 +97,29 @@ def test_persisted_index_reopens_and_rejects_another_embedder(tmp_path: Path):
 
     with pytest.raises(ValueError, match="built with the 'tfidf' embedder"):
         KnowledgeBase.open(index, Other())
+
+
+def test_a_one_section_article_is_not_outranked_just_for_being_short(tmp_path: Path):
+    """The short article has the closest passage; the long one has two weaker ones."""
+    similarity = {"MARK-SHORT": 0.70, "MARK-LONG-A": 0.45, "MARK-LONG-B": 0.40}
+
+    class FixedScores(Embeddings):
+        name = "fixed"
+
+        def embed_documents(self, texts):
+            scores = [next(v for mark, v in similarity.items() if mark in text) for text in texts]
+            return [[score, (1 - score**2) ** 0.5] for score in scores]
+
+        def embed_query(self, text):
+            return [1.0, 0.0]
+
+    front = "---\ntitle: {t}\nslug: {s}\nurl: https://help.larkbill.example/articles/{s}\n---\n\n# {t}\n\n"
+    (tmp_path / "short.md").write_text(
+        front.format(t="Short", s="short") + "## Only\n\nMARK-SHORT\n", encoding="utf-8"
+    )
+    (tmp_path / "long.md").write_text(
+        front.format(t="Long", s="long") + "## A\n\nMARK-LONG-A\n\n## B\n\nMARK-LONG-B\n",
+        encoding="utf-8",
+    )
+    kb, _ = KnowledgeBase.build(tmp_path, FixedScores())
+    assert [hit.chunk.slug for hit in kb.search("anything")][0] == "short"

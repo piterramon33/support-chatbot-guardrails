@@ -6,7 +6,9 @@ import atexit
 import json
 import shutil
 import tempfile
+from collections import Counter
 from dataclasses import dataclass, field
+from functools import cached_property
 from pathlib import Path
 
 from langchain_chroma import Chroma
@@ -51,6 +53,13 @@ class KnowledgeBase:
     @property
     def embedder_name(self) -> str:
         return getattr(self.embeddings, "name", type(self.embeddings).__name__)
+
+    @cached_property
+    def _one_section_articles(self) -> frozenset[str]:
+        """Read on first search, after the index has been filled."""
+        metadatas = self._store.get(include=["metadatas"])["metadatas"]
+        counts = Counter(metadata["slug"] for metadata in metadatas)
+        return frozenset(slug for slug, count in counts.items() if count == 1)
 
     # ----------------------------------------------------------------- building
 
@@ -173,7 +182,8 @@ class KnowledgeBase:
 
         Sections are small, so the single closest section is often an article's overview
         instead of the section holding the answer. The search therefore ranks articles by
-        their two best sections among the ``pool`` closest, and returns every section of
+        their two best sections among the ``pool`` closest (a one-section article counts
+        its section twice), and returns every section of
         the winning article (best first; sections outside the pool score 0), followed by
         the best sections of other articles, ``k`` of those at most minus one.
         """
@@ -189,7 +199,14 @@ class KnowledgeBase:
         by_article: dict[str, list[RetrievedChunk]] = {}
         for hit in hits:
             by_article.setdefault(hit.chunk.slug, []).append(hit)
-        best = max(by_article, key=lambda slug: sum(hit.score for hit in by_article[slug][:2]))
+
+        def article_score(slug: str) -> float:
+            scores = [hit.score for hit in by_article[slug][:2]]
+            if slug in self._one_section_articles:
+                scores *= 2  # it has no second section to add: its only one stands for both
+            return sum(scores)
+
+        best = max(by_article, key=article_score)
         article = by_article[best]
         seen = {hit.chunk.chunk_id for hit in article}
         rest = self._store.get(where={"slug": best}, include=["metadatas"])["metadatas"]

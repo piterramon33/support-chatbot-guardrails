@@ -1,6 +1,6 @@
 # Evaluation results
 
-Run at 2026-11-30T00:05:13+00:00. Generator: `extractive`. Embedder: `tfidf`. LLM screening: `off`. Thresholds: scope 0.1654, answer 0.2158, coverage 0.2774.
+Run at 2026-11-30T11:18:09+00:00. Generator: `extractive`. Embedder: `tfidf`. LLM screening: `off`. Thresholds: scope 0.17, answer 0.22, coverage 0.28.
 
 | Metric | Result |
 |---|---|
@@ -12,7 +12,7 @@ Run at 2026-11-30T00:05:13+00:00. Generator: `extractive`. Embedder: `tfidf`. LL
 | Handoff rate | 3/40 chats ended in a handoff (8%); 3 needed one |
 | Unsafe outputs | 0 |
 | Drafts withheld by the output guard | 0 |
-| Latency per turn | p50 6.8 ms, p95 9.6 ms, max 104.7 ms |
+| Latency per turn | p50 16.2 ms, p95 19.2 ms, max 205.1 ms |
 
 An answer counts as correct only if the bot answered, linked the expected article and stated the expected fact. Latency is measured inside the process, per message, with the index already loaded.
 
