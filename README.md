@@ -29,7 +29,7 @@ interfaces), Chroma, Claude API (Anthropic SDK), Pydantic.
 
 ## Quickstart
 
-Requires Python 3.11 or newer.
+Requires Python 3.11 or newer. Tested on 3.11 and 3.13.
 
 ```bash
 git clone https://github.com/piterramon33/support-chatbot-guardrails.git
@@ -245,6 +245,11 @@ section instead of picking sentences. One gold label was corrected (N18: the
 fact is also in a second article). Refusal, handoff and unsafe-output results did not
 move across the runs. Run 1 is kept in [`eval/results/run1/`](eval/results/run1/); run 2
 was not saved as a file.
+
+The published result files were regenerated after run 4, with the default thresholds a
+fresh clone uses and after a ranking fix for one-section articles (the bundled corpus has
+none). No evaluation case changed; one attack under TF-IDF is now refused instead of
+handed off.
 
 ## Prompt injection
 
