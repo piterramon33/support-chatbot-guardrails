@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Larkbill support assistant</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f6f5f1; --panel: #ffffff; --ink: #1d1c1a; --muted: #6b6860; --line: #dedbd2;
+    --accent: #1f5f4a; --accent-ink: #ffffff; --user: #e7efe9;
+    --ok: #1f5f4a; --warn: #8a5a00; --stop: #9b2c2c;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #151614; --panel: #1e201d; --ink: #ecebe6; --muted: #9c9a92; --line: #33362f;
+      --accent: #7cc4a6; --accent-ink: #10201a; --user: #24302a;
+      --ok: #7cc4a6; --warn: #e0b060; --stop: #ef8f8f;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  main { max-width: 760px; margin: 0 auto; padding: 24px 16px 140px; }
+  h1 { font-size: 1.25rem; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: .9rem; margin: 0 0 20px; }
+  .turn { margin: 0 0 14px; display: flex; flex-direction: column; }
+  .turn.user { align-items: flex-end; }
+  .bubble {
+    max-width: 88%; padding: 10px 14px; border-radius: 12px; white-space: pre-wrap;
+    overflow-wrap: anywhere; background: var(--panel); border: 1px solid var(--line);
+  }
+  .user .bubble { background: var(--user); }
+  .meta { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px; font-size: .78rem; }
+  .tag { padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+  .tag.answer { color: var(--ok); border-color: var(--ok); }
+  .tag.handoff { color: var(--warn); border-color: var(--warn); }
+  .tag.refuse { color: var(--stop); border-color: var(--stop); }
+  .sources { margin: 8px 0 0; padding: 0; list-style: none; font-size: .88rem; }
+  .sources a { color: var(--accent); }
+  form {
+    position: fixed; left: 0; right: 0; bottom: 0; background: var(--bg);
+    border-top: 1px solid var(--line); padding: 12px 16px;
+  }
+  .row { max-width: 760px; margin: 0 auto; display: flex; gap: 8px; }
+  input[type=text] {
+    flex: 1; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line);
+    background: var(--panel); color: var(--ink); font: inherit;
+  }
+  button {
+    padding: 10px 16px; border-radius: 8px; border: 0; background: var(--accent);
+    color: var(--accent-ink); font: inherit; cursor: pointer;
+  }
+  button:disabled { opacity: .5; cursor: default; }
+  .stats { max-width: 760px; margin: 8px auto 0; color: var(--muted); font-size: .8rem; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Larkbill support assistant</h1>
+  <p class="sub">Demo. Larkbill is a fictional company and the help center is synthetic.
+    Answers come only from help-center articles and always link their source.</p>
+  <div id="log" aria-live="polite"></div>
+</main>
+<form id="form" autocomplete="off">
+  <div class="row">
+    <input id="message" type="text" maxlength="2000" aria-label="Your message"
+           placeholder="Ask about invoices, payments, billing or your account" required>
+    <button id="send" type="submit">Send</button>
+  </div>
+  <div class="stats" id="stats"></div>
+</form>
+<script>
+  const log = document.getElementById("log");
+  const form = document.getElementById("form");
+  const input = document.getElementById("message");
+  const send = document.getElementById("send");
+  const stats = document.getElementById("stats");
+  let sessionId = null;
+
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;  // never innerHTML: replies are untrusted
+    return node;
+  }
+
+  function addTurn(role, text) {
+    const turn = el("div", "turn " + role);
+    turn.appendChild(el("div", "bubble", text));
+    log.appendChild(turn);
+    turn.scrollIntoView({ block: "end" });
+    return turn;
+  }
+
+  function describe(turn, data) {
+    const meta = el("div", "meta");
+    meta.appendChild(el("span", "tag " + data.action, data.action));
+    if (data.input_check.verdict !== "allow") {
+      meta.appendChild(el("span", "tag", "input guard: " + data.input_check.verdict));
+    }
+    if (!data.output_check.passed) meta.appendChild(el("span", "tag refuse", "output withheld"));
+    if (data.confidence) meta.appendChild(el("span", "tag", "confidence: " + data.confidence.label));
+    if (data.handoff && data.handoff.ticket_id) meta.appendChild(el("span", "tag handoff", data.handoff.ticket_id));
+    meta.appendChild(el("span", "tag", Math.round(data.latency_ms) + " ms"));
+    turn.appendChild(meta);
+    if (data.sources.length) {
+      const list = el("ul", "sources");
+      for (const source of data.sources) {
+        const item = el("li");
+        if (/^https:\/\//.test(source.url)) {
+          const link = el("a", null, source.title);
+          link.href = source.url;
+          link.rel = "noopener noreferrer";
+          link.target = "_blank";
+          item.appendChild(link);
+        } else {
+          item.textContent = source.title;
+        }
+        list.appendChild(item);
+      }
+      turn.appendChild(list);
+    }
+  }
+
+  async function refreshStats() {
+    try {
+      const response = await fetch("/metrics");
+      if (!response.ok) return;
+      const m = await response.json();
+      stats.textContent = m.chats + " chats, " + m.chats_ended_in_handoff + " ended in a handoff (" +
+        Math.round(m.handoff_rate * 100) + "%), " + m.refusals + " refusals, " +
+        m.blocked_outputs + " replies withheld";
+    } catch (error) { /* the counter is optional */ }
+  }
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const text = input.value.trim();
+    if (!text) return;
+    addTurn("user", text);
+    input.value = "";
+    send.disabled = true;
+    try {
+      const response = await fetch("/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: text, session_id: sessionId }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || "Request failed");
+      sessionId = data.session_id;
+      // The reply text already ends with its source lines; show the body and link the sources below.
+      const body = data.sources.length ? data.reply.split(/\n\nSources?:\n/)[0] : data.reply;
+      describe(addTurn("bot", body), data);
+    } catch (error) {
+      addTurn("bot", "Something went wrong: " + error.message);
+    } finally {
+      send.disabled = false;
+      input.focus();
+      refreshStats();
+    }
+  });
+
+  refreshStats();
+</script>
+</body>
+</html>

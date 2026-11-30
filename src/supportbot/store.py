@@ -1,0 +1,218 @@
+"""The knowledge base: help-center chunks in a Chroma collection, via LangChain."""
+
+from __future__ import annotations
+
+import atexit
+import json
+import shutil
+import tempfile
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from langchain_chroma import Chroma
+from langchain_core.documents import Document
+from langchain_core.embeddings import Embeddings
+
+from .config import DEFAULT_THRESHOLDS, Thresholds
+from .embeddings import TfidfEmbeddings
+from .guardrails import scan_untrusted
+from .ingest import embedding_text, load_articles, split_article
+from .models import Chunk, RetrievedChunk
+from .text import tokenize
+
+COLLECTION = "help_center"
+META_FILE = "meta.json"
+IDF_FILE = "tfidf_vocab.json"
+
+
+@dataclass
+class IngestReport:
+    articles: int = 0
+    chunks: int = 0
+    quarantined: list[str] = field(default_factory=list)  # "chunk_id: rule that fired"
+
+
+class KnowledgeBase:
+    def __init__(
+        self,
+        embeddings: Embeddings,
+        persist_dir: Path | None = None,
+        collection_name: str = COLLECTION,
+    ) -> None:
+        self.embeddings = embeddings
+        self.persist_dir = Path(persist_dir) if persist_dir else None
+        self._store = Chroma(
+            collection_name=collection_name,
+            embedding_function=embeddings,
+            persist_directory=str(self.persist_dir) if self.persist_dir else None,
+            collection_configuration={"hnsw": {"space": "cosine"}},
+        )
+
+    @property
+    def embedder_name(self) -> str:
+        return getattr(self.embeddings, "name", type(self.embeddings).__name__)
+
+    # ----------------------------------------------------------------- building
+
+    @classmethod
+    def build(
+        cls,
+        articles_dir: Path,
+        embeddings: Embeddings,
+        persist_dir: Path | None = None,
+        *,
+        quarantine: bool = True,
+    ) -> tuple["KnowledgeBase", IngestReport]:
+        """Index every article in ``articles_dir``, replacing what was indexed before.
+
+        Passages that contain instruction-like text aimed at the assistant are left out
+        and listed in the report: an article is data, and one that tries to give the bot
+        orders has been tampered with or badly written.
+        """
+        report = IngestReport()
+        chunks: list[Chunk] = []
+        for article in load_articles(articles_dir):
+            report.articles += 1
+            for chunk in split_article(article):
+                rule = scan_untrusted(chunk.text) if quarantine else None
+                if rule:
+                    report.quarantined.append(f"{chunk.chunk_id}: {rule}")
+                else:
+                    chunks.append(chunk)
+        report.chunks = len(chunks)
+
+        if persist_dir is None:
+            # Chroma's in-memory mode is one store shared by the whole process, and a
+            # collection there can come back empty once several others exist. A throwaway
+            # folder per index costs little and keeps each one independent.
+            persist_dir = Path(tempfile.mkdtemp(prefix="supportbot-index-"))
+            atexit.register(shutil.rmtree, persist_dir, ignore_errors=True)
+        Path(persist_dir).mkdir(parents=True, exist_ok=True)
+        if isinstance(embeddings, TfidfEmbeddings):
+            embeddings.fit(embedding_text(chunk) for chunk in chunks)
+            embeddings.save(Path(persist_dir) / IDF_FILE)
+
+        knowledge_base = cls(embeddings, persist_dir)
+        knowledge_base._store.reset_collection()  # empty what an earlier build left here
+        if chunks:
+            knowledge_base._store.add_documents(
+                [
+                    Document(page_content=embedding_text(chunk), metadata=chunk.model_dump())
+                    for chunk in chunks
+                ],
+                ids=[chunk.chunk_id for chunk in chunks],
+            )
+        knowledge_base._write_meta(
+            {
+                "embedder": knowledge_base.embedder_name,
+                "articles": report.articles,
+                "chunks": report.chunks,
+                "quarantined": report.quarantined,
+            }
+        )
+        return knowledge_base, report
+
+    @classmethod
+    def open(cls, persist_dir: Path, embeddings: Embeddings) -> "KnowledgeBase":
+        persist_dir = Path(persist_dir)
+        meta_path = persist_dir / META_FILE
+        if not meta_path.exists():
+            raise FileNotFoundError(
+                f"No index at {persist_dir}. Build one with: supportbot ingest"
+            )
+        indexed_with = json.loads(meta_path.read_text(encoding="utf-8")).get("embedder")
+        name = getattr(embeddings, "name", "")
+        if indexed_with and name and indexed_with != name:
+            raise ValueError(
+                f"The index was built with the '{indexed_with}' embedder but '{name}' is "
+                "configured. Run: supportbot ingest"
+            )
+        if isinstance(embeddings, TfidfEmbeddings):
+            embeddings.load(persist_dir / IDF_FILE)
+        return cls(embeddings, persist_dir)
+
+    # ----------------------------------------------------------------- metadata
+
+    def _read_meta(self) -> dict:
+        if not self.persist_dir or not (self.persist_dir / META_FILE).exists():
+            return {}
+        return json.loads((self.persist_dir / META_FILE).read_text(encoding="utf-8"))
+
+    def _write_meta(self, meta: dict) -> None:
+        if self.persist_dir:
+            (self.persist_dir / META_FILE).write_text(json.dumps(meta, indent=2), encoding="utf-8")
+
+    @property
+    def thresholds(self) -> Thresholds:
+        """Calibrated thresholds if `supportbot calibrate` stored any, else the defaults."""
+        stored = self._read_meta().get("thresholds")
+        if stored:
+            return Thresholds(
+                scope=float(stored["scope"]),
+                answer=float(stored["answer"]),
+                coverage=float(stored.get("coverage", 0.0)),
+            )
+        return DEFAULT_THRESHOLDS.get(self.embedder_name, DEFAULT_THRESHOLDS["tfidf"])
+
+    def save_thresholds(self, thresholds: Thresholds) -> None:
+        meta = self._read_meta()
+        meta["thresholds"] = {
+            "scope": thresholds.scope,
+            "answer": thresholds.answer,
+            "coverage": thresholds.coverage,
+        }
+        self._write_meta(meta)
+
+    # ------------------------------------------------------------------- search
+
+    def count(self) -> int:
+        return len(self._store.get(include=[])["ids"])
+
+    def search(self, query: str, k: int = 4, pool: int = 12) -> list[RetrievedChunk]:
+        """Find the best article, then return all of it.
+
+        Sections are small, so the single closest section is often an article's overview
+        instead of the section holding the answer. The search therefore ranks articles by
+        their two best sections among the ``pool`` closest, and returns every section of
+        the winning article (best first; sections outside the pool score 0), followed by
+        the best sections of other articles, ``k`` of those at most minus one.
+        """
+        hits = [
+            RetrievedChunk(
+                chunk=Chunk(**document.metadata),
+                score=round(max(0.0, min(1.0, 1.0 - float(distance))), 4),
+            )
+            for document, distance in self._store.similarity_search_with_score(query, k=max(k, pool))
+        ]
+        if not hits:
+            return []
+        by_article: dict[str, list[RetrievedChunk]] = {}
+        for hit in hits:
+            by_article.setdefault(hit.chunk.slug, []).append(hit)
+        best = max(by_article, key=lambda slug: sum(hit.score for hit in by_article[slug][:2]))
+        article = by_article[best]
+        seen = {hit.chunk.chunk_id for hit in article}
+        rest = self._store.get(where={"slug": best}, include=["metadatas"])["metadatas"]
+        article += [
+            RetrievedChunk(chunk=Chunk(**metadata), score=0.0)
+            for metadata in sorted(rest, key=lambda metadata: metadata["chunk_id"])
+            if metadata["chunk_id"] not in seen
+        ]
+        others = [hit for hit in hits if hit.chunk.slug != best]
+        return article + others[: max(0, k - 1)]
+
+    def coverage(self, query: str, chunks: list[Chunk]) -> float | None:
+        """Share of the query's words, weighted by rarity, that ``chunks`` contain.
+
+        ``None`` when the embedder is semantic: a paraphrase shares meaning, not words,
+        and a word count would wrongly call it a miss.
+        """
+        weight = getattr(self.embeddings, "weight", None)
+        if weight is None:
+            return None
+        terms = set(tokenize(query))
+        if not terms:
+            return 0.0
+        present = set(tokenize("\n".join(embedding_text(chunk) for chunk in chunks)))
+        total = sum(weight(term) for term in terms)
+        return round(sum(weight(term) for term in terms if term in present) / total, 4)

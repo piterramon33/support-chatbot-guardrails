@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+
+# Built vector index, tickets and metrics (rebuild with `supportbot ingest`)
+.supportbot*/
+
+# Editor and tool state
+.claude/
+.idea/
+.vscode/
+.DS_Store
