@@ -115,11 +115,11 @@ class MiniLMEmbeddings(Embeddings):
     def embed_documents(self, texts: list[str]) -> list[list[float]]:
         try:
             vectors = self._model(list(texts))
-        except Exception as exc:  # the first call downloads the model; that is what fails
+        except Exception as exc:  # usually the model download on first use
             raise RuntimeError(
-                "Could not load the MiniLM embedding model, which Chroma downloads on first "
-                f"use (about 80 MB): {type(exc).__name__}. Check the connection and retry, "
-                "or set SUPPORTBOT_EMBEDDER=tfidf to run without a download."
+                "Could not run the MiniLM embedding model, which Chroma downloads on first "
+                f"use (about 80 MB): {type(exc).__name__}: {str(exc)[:200]}. If the download "
+                "failed, retry, or set SUPPORTBOT_EMBEDDER=tfidf to run without one."
             ) from exc
         return [[float(value) for value in vector] for vector in vectors]
 

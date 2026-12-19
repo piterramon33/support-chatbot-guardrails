@@ -23,6 +23,9 @@ dependencies = [
     "uvicorn>=0.30",
     "pydantic>=2.7",
     "chromadb>=1.0",
+    # Chroma's MiniLM embedder calls methods that tokenizers 1.0 removed, and Chroma
+    # itself does not cap the version.
+    "tokenizers>=0.13.2,<1",
     "langchain-chroma>=1.0",
     "langchain-core>=1.0",
     "langchain-text-splitters>=1.0",

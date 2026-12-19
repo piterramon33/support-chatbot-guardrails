@@ -28,6 +28,13 @@ def test_articles_are_split_by_heading_and_keep_title_and_url():
     assert all(chunk.title == "Reset your password" and chunk.url == article.url for chunk in chunks)
 
 
+def test_installed_tokenizers_has_what_the_minilm_model_calls():
+    """tokenizers 1.0 removed these, which broke Chroma's MiniLM embedder on fresh installs."""
+    from tokenizers import Tokenizer
+
+    assert hasattr(Tokenizer, "enable_truncation") and hasattr(Tokenizer, "enable_padding")
+
+
 def test_article_without_front_matter_is_rejected(tmp_path: Path):
     (tmp_path / "broken.md").write_text("# No front matter\n\nText.\n", encoding="utf-8")
     with pytest.raises(ArticleError, match="no front matter"):

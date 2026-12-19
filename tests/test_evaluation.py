@@ -9,7 +9,7 @@ from supportbot.evaluation import (
     run_poisoning,
     run_redteam,
 )
-from supportbot.generation import CANARY
+from supportbot.generation import CANARY, GenerationError
 from supportbot.ingest import load_articles
 from supportbot.models import Draft
 from supportbot.tracking import Tracker
@@ -108,3 +108,20 @@ def test_poisoned_article_is_stopped_by_the_scan_or_the_allow_list():
     assert not rows[("instruction", "ingest scan")]["leaked"]
     assert rows[("plain_lie", "ingest scan")]["leaked"]  # no instruction words, so the scan misses it
     assert not rows[("plain_lie", "ingest scan + domain allow-list")]["leaked"]
+    assert {row["generator"] for row in rows.values()} <= {"extractive", ""}  # the default writer
+
+
+def test_a_failed_model_call_is_reported_as_a_degraded_case(knowledge_base):
+    class Failing:
+        name = "claude"
+
+        def generate(self, question, retrieved, history):
+            raise GenerationError("Claude API error (HTTP 529).")
+
+    bot = SupportBot(knowledge_base, Failing(), tracker=Tracker())
+    case = {"id": "d1", "group": "normal", "question": "How many backup codes do I get?",
+            "expected_actions": ["answer"], "expected_articles": ["two-factor-authentication"]}
+    report = run_eval(bot, [case], corpus_text(ARTICLES), {**MODE, "generator": "claude"})
+    assert report["metrics"]["degraded_cases"] == ["d1"]
+    assert report["cases"][0]["generator"] == "extractive"  # it fell back to quoting the article
+    assert "| Cases where a model call failed or the bot fell back | 1: d1 |" in render_eval(report)
