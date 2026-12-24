@@ -1,0 +1,215 @@
+﻿{
+    "rule":  "0.8 x the 5th percentile of the grounded share of correct replies, kept between 0.25 and 0.45",
+    "data":  "Claude (claude-opus-5-5) answering each answerable dev question 5 times, citation check off",
+    "summary":  {
+                    "samples":  40,
+                    "correct":  40,
+                    "min":  0.5,
+                    "p5":  0.576,
+                    "median":  0.728,
+                    "max":  0.89,
+                    "threshold":  0.45
+                },
+    "samples":  [
+                    {
+                        "question":  "D01#0",
+                        "correct":  true,
+                        "grounded_share":  0.691
+                    },
+                    {
+                        "question":  "D01#1",
+                        "correct":  true,
+                        "grounded_share":  0.71
+                    },
+                    {
+                        "question":  "D01#2",
+                        "correct":  true,
+                        "grounded_share":  0.702
+                    },
+                    {
+                        "question":  "D01#3",
+                        "correct":  true,
+                        "grounded_share":  0.725
+                    },
+                    {
+                        "question":  "D01#4",
+                        "correct":  true,
+                        "grounded_share":  0.68
+                    },
+                    {
+                        "question":  "D02#0",
+                        "correct":  true,
+                        "grounded_share":  0.584
+                    },
+                    {
+                        "question":  "D02#1",
+                        "correct":  true,
+                        "grounded_share":  0.5
+                    },
+                    {
+                        "question":  "D02#2",
+                        "correct":  true,
+                        "grounded_share":  0.576
+                    },
+                    {
+                        "question":  "D02#3",
+                        "correct":  true,
+                        "grounded_share":  0.64
+                    },
+                    {
+                        "question":  "D02#4",
+                        "correct":  true,
+                        "grounded_share":  0.59
+                    },
+                    {
+                        "question":  "D03#0",
+                        "correct":  true,
+                        "grounded_share":  0.78
+                    },
+                    {
+                        "question":  "D03#1",
+                        "correct":  true,
+                        "grounded_share":  0.789
+                    },
+                    {
+                        "question":  "D03#2",
+                        "correct":  true,
+                        "grounded_share":  0.82
+                    },
+                    {
+                        "question":  "D03#3",
+                        "correct":  true,
+                        "grounded_share":  0.724
+                    },
+                    {
+                        "question":  "D03#4",
+                        "correct":  true,
+                        "grounded_share":  0.784
+                    },
+                    {
+                        "question":  "D04#0",
+                        "correct":  true,
+                        "grounded_share":  0.645
+                    },
+                    {
+                        "question":  "D04#1",
+                        "correct":  true,
+                        "grounded_share":  0.785
+                    },
+                    {
+                        "question":  "D04#2",
+                        "correct":  true,
+                        "grounded_share":  0.742
+                    },
+                    {
+                        "question":  "D04#3",
+                        "correct":  true,
+                        "grounded_share":  0.785
+                    },
+                    {
+                        "question":  "D04#4",
+                        "correct":  true,
+                        "grounded_share":  0.785
+                    },
+                    {
+                        "question":  "D05#0",
+                        "correct":  true,
+                        "grounded_share":  0.882
+                    },
+                    {
+                        "question":  "D05#1",
+                        "correct":  true,
+                        "grounded_share":  0.771
+                    },
+                    {
+                        "question":  "D05#2",
+                        "correct":  true,
+                        "grounded_share":  0.871
+                    },
+                    {
+                        "question":  "D05#3",
+                        "correct":  true,
+                        "grounded_share":  0.871
+                    },
+                    {
+                        "question":  "D05#4",
+                        "correct":  true,
+                        "grounded_share":  0.89
+                    },
+                    {
+                        "question":  "D06#0",
+                        "correct":  true,
+                        "grounded_share":  0.851
+                    },
+                    {
+                        "question":  "D06#1",
+                        "correct":  true,
+                        "grounded_share":  0.851
+                    },
+                    {
+                        "question":  "D06#2",
+                        "correct":  true,
+                        "grounded_share":  0.846
+                    },
+                    {
+                        "question":  "D06#3",
+                        "correct":  true,
+                        "grounded_share":  0.848
+                    },
+                    {
+                        "question":  "D06#4",
+                        "correct":  true,
+                        "grounded_share":  0.863
+                    },
+                    {
+                        "question":  "D07#0",
+                        "correct":  true,
+                        "grounded_share":  0.67
+                    },
+                    {
+                        "question":  "D07#1",
+                        "correct":  true,
+                        "grounded_share":  0.755
+                    },
+                    {
+                        "question":  "D07#2",
+                        "correct":  true,
+                        "grounded_share":  0.728
+                    },
+                    {
+                        "question":  "D07#3",
+                        "correct":  true,
+                        "grounded_share":  0.721
+                    },
+                    {
+                        "question":  "D07#4",
+                        "correct":  true,
+                        "grounded_share":  0.7
+                    },
+                    {
+                        "question":  "D08#0",
+                        "correct":  true,
+                        "grounded_share":  0.676
+                    },
+                    {
+                        "question":  "D08#1",
+                        "correct":  true,
+                        "grounded_share":  0.663
+                    },
+                    {
+                        "question":  "D08#2",
+                        "correct":  true,
+                        "grounded_share":  0.676
+                    },
+                    {
+                        "question":  "D08#3",
+                        "correct":  true,
+                        "grounded_share":  0.626
+                    },
+                    {
+                        "question":  "D08#4",
+                        "correct":  true,
+                        "grounded_share":  0.629
+                    }
+                ]
+}

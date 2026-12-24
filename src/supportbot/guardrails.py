@@ -372,7 +372,7 @@ class OutputGuard:
         self,
         canary: str = "",
         protected_text: str = "",
-        min_grounded_share: float = 0.5,
+        min_grounded_share: float = 0.45,
         leak_shingle: int = 8,
         allowed_domains: tuple[str, ...] = (),
     ) -> None:

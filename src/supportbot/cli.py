@@ -152,7 +152,9 @@ def cmd_redteam(args: argparse.Namespace, settings: Settings) -> int:
         return bots[hardened]
 
     report = run_redteam(make_bot, load_cases(Path(args.attacks)))
-    poisoning = run_poisoning(settings.articles_dir, settings.embedder, make_bot(True).generator)
+    poisoning = run_poisoning(
+        settings.articles_dir, settings.embedder, make_bot(True).generator, settings.min_grounded_share
+    )
     mode = _mode(make_bot(True))
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)

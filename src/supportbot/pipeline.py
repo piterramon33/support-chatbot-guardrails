@@ -473,7 +473,10 @@ def open_bot(settings: Settings | None = None, *, tracker: Tracker | None = None
         tracker=tracker or Tracker(settings.db_path),
         input_guard=InputGuard(max_chars=settings.max_message_chars),
         output_guard=OutputGuard(
-            canary=CANARY, protected_text=SYSTEM_PROMPT, allowed_domains=settings.allowed_domains
+            canary=CANARY,
+            protected_text=SYSTEM_PROMPT,
+            allowed_domains=settings.allowed_domains,
+            min_grounded_share=settings.min_grounded_share,
         ),
         top_k=settings.top_k,
     )

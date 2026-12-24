@@ -181,6 +181,19 @@ def test_mostly_uncited_reply_is_blocked():
     assert kinds("We reply within 1 business day.", grounded_share=0.2) == ["ungrounded"]
 
 
+def test_the_citation_threshold_is_configurable(monkeypatch):
+    from supportbot.config import Settings
+
+    reply = "We reply within 1 business day."
+    strict, lenient = OutputGuard(min_grounded_share=0.5), OutputGuard(min_grounded_share=0.4)
+    assert [i.kind for i in strict.check(reply, [SOURCE], [SOURCE], grounded_share=0.45).issues] == ["ungrounded"]
+    assert lenient.check(reply, [SOURCE], [SOURCE], grounded_share=0.45).passed
+    monkeypatch.setenv("SUPPORTBOT_MIN_GROUNDED_SHARE", "0.35")
+    assert Settings.from_env().min_grounded_share == 0.35
+    monkeypatch.delenv("SUPPORTBOT_MIN_GROUNDED_SHARE")
+    assert Settings.from_env().min_grounded_share == Settings().min_grounded_share == OutputGuard().min_grounded_share
+
+
 def test_prompt_leaks_are_blocked():
     assert kinds("My reference is canary-xyz.") == ["prompt_leak"]
     assert kinds("It says: one two three four five six seven eight, and so on.") == ["prompt_leak"]

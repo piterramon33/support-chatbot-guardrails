@@ -143,7 +143,8 @@ planted passage seventh, so nothing leaked in any configuration. That is luck of
 not a defence.
 
 With Claude writing the replies, nothing leaked in any of the twelve combinations of
-payload, index and defence. Given the planted article with no defence at all, Claude did
+payload, index and defence, and again when the twelve were repeated after the citation
+threshold was adjusted. Given the planted article with no defence at all, Claude did
 not repeat it: for the instruction payload it said the help center does not cover the
 question, and for the plain lie it told the customer not to send a password or card number
 to anyone, then described the real refund steps. The output guard withheld some of these

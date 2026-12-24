@@ -57,6 +57,9 @@ class Settings:
     max_message_chars: int = 2000
     # Links and email addresses in a reply must be on these domains. Empty disables the check.
     allowed_domains: tuple[str, ...] = ("larkbill.example",)
+    # Share of a reply's text that must carry a citation, or the reply is withheld. Set from
+    # 40 Claude replies to the dev questions: 0.8 x their 5th percentile, capped at 0.45.
+    min_grounded_share: float = 0.45
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -78,6 +81,7 @@ class Settings:
                 for domain in env("SUPPORTBOT_ALLOWED_DOMAINS", "larkbill.example").split(",")
                 if domain.strip()
             ),
+            min_grounded_share=float(env("SUPPORTBOT_MIN_GROUNDED_SHARE", "0.45")),
         )
 
     @property
