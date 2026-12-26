@@ -25,6 +25,9 @@ from .text import tokenize
 COLLECTION = "help_center"
 META_FILE = "meta.json"
 IDF_FILE = "tfidf_vocab.json"
+# Weight of the word-match score against the semantic one when picking the article. Equal
+# weights, fixed in advance: it was not tuned on the evaluation questions.
+LEXICAL_SHARE = 0.5
 
 
 @dataclass
@@ -138,7 +141,9 @@ class KnowledgeBase:
             )
         if isinstance(embeddings, TfidfEmbeddings):
             embeddings.load(persist_dir / IDF_FILE)
-        return cls(embeddings, persist_dir)
+        knowledge_base = cls(embeddings, persist_dir)
+        knowledge_base.warm_up()  # whoever opens an index is about to search it
+        return knowledge_base
 
     # ----------------------------------------------------------------- metadata
 
@@ -177,6 +182,51 @@ class KnowledgeBase:
     def count(self) -> int:
         return len(self._store.get(include=[])["ids"])
 
+    def warm_up(self) -> None:
+        """Build what the first search would otherwise build, so no customer waits for it."""
+        self._one_section_articles  # noqa: B018 - cached on first read
+        self._lexical  # noqa: B018
+
+    @cached_property
+    def _lexical(self):
+        """Word-match index over every section, for knowledge bases with a semantic embedder.
+
+        ``None`` when the embedder already matches words. Built from what the store holds,
+        so an index made before this existed needs no rebuild.
+        """
+        if hasattr(self.embeddings, "weight"):
+            return None
+        stored = self._store.get(include=["documents", "metadatas"])
+        if not stored["documents"]:
+            return None
+        import numpy as np
+
+        embedder = TfidfEmbeddings()
+        embedder.fit(stored["documents"])
+        matrix = np.asarray(embedder.embed_documents(stored["documents"]), dtype=np.float32)
+        return embedder, matrix, [metadata["slug"] for metadata in stored["metadatas"]]
+
+    def _lexical_scores(self, query: str, slugs: set[str]) -> dict[str, float]:
+        """Each article's two best sections by word match, scored like the semantic ranking."""
+        index = self._lexical
+        if index is None:
+            return {}
+        import numpy as np
+
+        embedder, matrix, row_slugs = index
+        similarities = matrix @ np.asarray(embedder.embed_query(query), dtype=np.float32)
+        per_article: dict[str, list[float]] = {}
+        for slug, similarity in zip(row_slugs, similarities):
+            if slug in slugs:
+                per_article.setdefault(slug, []).append(float(similarity))
+        scores = {}
+        for slug, values in per_article.items():
+            best_two = sorted(values, reverse=True)[:2]
+            if slug in self._one_section_articles:
+                best_two *= 2
+            scores[slug] = sum(best_two)
+        return scores
+
     def search(self, query: str, k: int = 4, pool: int = 12) -> list[RetrievedChunk]:
         """Find the best article, then return all of it.
 
@@ -206,7 +256,21 @@ class KnowledgeBase:
                 scores *= 2  # it has no second section to add: its only one stands for both
             return sum(scores)
 
-        best = max(by_article, key=article_score)
+        scores = {slug: article_score(slug) for slug in by_article}
+        lexical = self._lexical_scores(query, set(by_article))
+        if lexical:
+            # A semantic embedder squeezes unrelated passages into a narrow band, so an
+            # article with several loosely related sections can outscore the one that uses
+            # the user's own words. Blend in a word-match score, each side scaled so the
+            # best candidate counts as 1. Ties keep the semantic order.
+            top_semantic = max(scores.values()) or 1.0
+            top_lexical = max(lexical.values()) or 1.0
+            scores = {
+                slug: (1 - LEXICAL_SHARE) * score / top_semantic
+                + LEXICAL_SHARE * lexical.get(slug, 0.0) / top_lexical
+                for slug, score in scores.items()
+            }
+        best = max(scores, key=scores.__getitem__)
         article = by_article[best]
         seen = {hit.chunk.chunk_id for hit in article}
         rest = self._store.get(where={"slug": best}, include=["metadatas"])["metadatas"]

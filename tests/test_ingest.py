@@ -130,3 +130,64 @@ def test_a_one_section_article_is_not_outranked_just_for_being_short(tmp_path: P
     )
     kb, _ = KnowledgeBase.build(tmp_path, FixedScores())
     assert [hit.chunk.slug for hit in kb.search("anything")][0] == "short"
+
+
+FRONT = "---\ntitle: {t}\nslug: {s}\nurl: https://help.larkbill.example/articles/{s}\n---\n\n# {t}\n\n"
+
+
+class _ClosePacked(Embeddings):
+    """A semantic stand-in: every passage lands in a narrow band, as with real models."""
+
+    name = "close-packed"
+    similarity = {"MARK-P1": 0.55, "MARK-P2": 0.54, "MARK-E1": 0.54, "MARK-E2": 0.50}
+
+    def embed_documents(self, texts):
+        scores = [next(v for mark, v in self.similarity.items() if mark in text) for text in texts]
+        return [[score, (1 - score**2) ** 0.5] for score in scores]
+
+    def embed_query(self, text):
+        return [1.0, 0.0]
+
+
+def _close_packed_corpus(folder: Path) -> None:
+    (folder / "portal.md").write_text(
+        FRONT.format(t="Portal", s="portal")
+        + "## Viewing\n\nMARK-P1 Clients open their invoices in a portal.\n\n"
+        + "## Access\n\nMARK-P2 Clients sign in with a link.\n",
+        encoding="utf-8",
+    )
+    (folder / "export.md").write_text(
+        FRONT.format(t="Export", s="export")
+        + "## Start\n\nMARK-E1 You can download a copy of your data.\n\n"
+        + "## Formats\n\nMARK-E2 Lists come as spreadsheet files.\n",
+        encoding="utf-8",
+    )
+
+
+def test_a_semantic_search_also_weighs_the_words_of_the_question(tmp_path: Path, monkeypatch):
+    """Meaning alone puts the portal first by a hair; the user's own words belong to the other."""
+    _close_packed_corpus(tmp_path)
+    kb, _ = KnowledgeBase.build(tmp_path, _ClosePacked())
+    question = "How do I download a copy?"
+
+    hits = kb.search(question)
+    assert hits[0].chunk.slug == "export"
+    assert hits[0].score == pytest.approx(0.54, abs=1e-3)  # still the semantic score: it gates answers
+
+    monkeypatch.setattr("supportbot.store.LEXICAL_SHARE", 0.0)
+    assert kb.search(question)[0].chunk.slug == "portal"  # without the blend, the old pick
+
+
+def test_a_word_matching_search_is_left_as_it_was(knowledge_base: KnowledgeBase):
+    assert knowledge_base._lexical is None
+
+
+def test_opening_an_index_builds_the_word_index_before_the_first_search(tmp_path: Path):
+    articles, index = tmp_path / "articles", tmp_path / "index"
+    articles.mkdir()
+    _close_packed_corpus(articles)
+    KnowledgeBase.build(articles, _ClosePacked(), index)
+
+    reopened = KnowledgeBase.open(index, _ClosePacked())
+
+    assert "_lexical" in vars(reopened)  # cached already: the first customer does not wait for it
